@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>🌐Packet Analyzer</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+    margin:0;
+    background:#0f172a;
+    color:white;
+    font-family:Arial;
+}
+
+.container { padding:20px; }
+
+.grid {
+    display:grid;
+    grid-template-columns: 2fr 1fr;
+    gap:20px;
+}
+
+.card {
+    background:#1e293b;
+    padding:20px;
+    border-radius:10px;
+}
+
+table {
+    width:100%;
+    border-collapse: collapse;
+}
+
+th {
+    padding:12px;
+    text-align:left;
+    color:#94a3b8;
+    border-bottom:1px solid #334155;
+}
+
+td {
+    padding:14px;
+    border-bottom:1px solid #334155;
+}
+
+tr:hover {
+    background:#334155;
+}
+
+.alert {
+    color:#f87171;
+    padding:6px 0;
+}
+
+button {
+    padding:10px 15px;
+    background:#38bdf8;
+    border:none;
+    border-radius:6px;
+    cursor:pointer;
+    margin-right:10px;
+    margin-bottom:15px;
+    font-weight:bold;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>📦Packet Analyzer </h2>
+
+<!-- 🔥 CONTROL BUTTONS -->
+<button onclick="start()">▶ Start</button>
+<button onclick="stop()">⏸ Stop</button>
+<button onclick="clearData()">🧹 Clear Logs</button>
+
+<div class="grid">
+
+<div class="card">
+<h3>📡 Live Traffic</h3>
+<table>
+<thead>
+<tr>
+<th>Source</th>
+<th>Destination</th>
+<th>Protocol</th>
+<th>Size</th>
+</tr>
+</thead>
+<tbody id="table"></tbody>
+</table>
+</div>
+
+<div class="card">
+<h3>🚨 Alerts</h3>
+<ul id="alerts"></ul>
+</div>
+
+</div>
+
+<div class="card">
+<h3>📊 Protocol Distribution</h3>
+<canvas id="chart"></canvas>
+</div>
+
+</div>
+
+<script>
+const socket = io("http://127.0.0.1:5000");
+
+let chart;
+
+const MAX_ROWS = 50;
+const MAX_ALERTS = 10;
+
+// ---------------- PACKETS ----------------
+socket.on("packet", (p) => {
+    const table = document.getElementById("table");
+
+    const row = document.createElement("tr");
+    row.innerHTML = `
+        <td style="color:#38bdf8">${p.src}</td>
+        <td style="color:#22c55e">${p.dst}</td>
+        <td style="color:#facc15">${p.proto}</td>
+        <td style="color:#f87171">${p.size}</td>
+    `;
+
+    table.prepend(row);
+
+    while (table.rows.length > MAX_ROWS) {
+        table.deleteRow(-1);
+    }
+});
+
+// ---------------- GRAPH ----------------
+socket.on("stats", (data) => {
+    const labels = Object.keys(data);
+    const values = Object.values(data);
+
+    if (!chart) {
+        chart = new Chart(document.getElementById("chart"), {
+            type: "bar",
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: "Traffic",
+                    data: values
+                }]
+            }
+        });
+    } else {
+        chart.data.labels = labels;
+        chart.data.datasets[0].data = values;
+        chart.update();
+    }
+});
+
+// ---------------- ALERTS ----------------
+socket.on("alert", (a) => {
+    const alertBox = document.getElementById("alerts");
+
+    const item = document.createElement("li");
+    item.className = "alert";
+    item.innerText = a;
+
+    alertBox.prepend(item);
+
+    while (alertBox.children.length > MAX_ALERTS) {
+        alertBox.removeChild(alertBox.lastChild);
+    }
+});
+
+// ---------------- CONTROL ----------------
+function start() {
+    fetch("/control", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({action: "start"})
+    });
+}
+
+function stop() {
+    fetch("/control", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({action: "stop"})
+    });
+}
+
+// ---------------- CLEAR ----------------
+function clearData() {
+    document.getElementById("table").innerHTML = "";
+    document.getElementById("alerts").innerHTML = "";
+
+    if (chart) {
+        chart.data.labels = [];
+        chart.data.datasets[0].data = [];
+        chart.update();
+    }
+}
+</script>
+
+</body>
+</html>
